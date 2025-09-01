@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PCT Budget Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d0d21;
+            color: #e0e0e0;
+        }
+        .container {
+            max-width: 800px;
+        }
+        .info-message {
+            background-color: #2e8b57;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            margin-top: 10px;
+            text-align: center;
+            display: none;
+        }
+        .error-message {
+            background-color: #a52a2a;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            margin-top: 10px;
+            text-align: center;
+            display: none;
+        }
+        .progress-bar-container {
+            width: 100%;
+            background-color: #333;
+            border-radius: 9999px;
+            height: 8px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #4CAF50;
+            transition: width 0.4s ease-in-out;
+        }
+        .category-item {
+            display: flex;
+            align-items: flex-start;
+            padding: 1rem 0;
+            border-bottom: 1px solid #333;
+        }
+        .category-item:last-child {
+            border-bottom: none;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+        }
+        .modal-content {
+            background-color: #1a1a2e;
+            margin: 15% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 500px;
+        }
+    </style>
+</head>
+<body class="bg-[#0d0d21] text-[#e0e0e0] min-h-screen flex flex-col items-center p-4">
+
+    <div id="loading-screen" class="absolute inset-0 flex items-center justify-center bg-[#0d0d21] z-50">
+        <div class="text-center">
+            <svg class="animate-spin h-10 w-10 text-[#b0e0e6] mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p class="mt-4 text-[#b0e0e6]">Loading data...</p>
+        </div>
+    </div>
+
+    <div id="app-container" class="container w-full bg-[#13132d] rounded-lg shadow-lg p-6 flex flex-col space-y-6 hidden">
+
+        <!-- Header -->
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-[#b0e0e6]">PCT Financial Tracker</h1>
+            <p class="text-gray-400 mt-2">Your journey to financial freedom starts here.</p>
+            <p id="user-id-display" class="text-xs text-gray-500 mt-2">User ID: Loading...</p>
+        </header>
+
+        <!-- Overall Goal Progress -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Overall Goal Progress</h2>
+            <div class="mt-4">
+                <div class="progress-bar-container h-3 bg-gray-600 rounded-full">
+                    <div id="overall-progress-bar" class="progress-bar bg-green-500 h-full rounded-full" style="width: 0%;"></div>
+                </div>
+                <div class="flex justify-between items-center text-sm mt-2">
+                    <span id="current-savings" class="font-bold text-lg text-green-400">£0.00</span>
+                    <span class="text-gray-400">of £7,000.00</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Current Month Overview -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Current Month: <span id="month-display"></span></h2>
+            <div class="mt-4 space-y-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-300">Monthly Income</span>
+                    <span class="text-green-400 font-bold">£2,100.00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-300">Automatic Savings</span>
+                    <span class="text-green-400 font-bold">-£900.00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-300">Fixed Costs</span>
+                    <span id="fixed-costs" class="text-red-400 font-bold"></span>
+                </div>
+                <div class="flex justify-between items-center text-lg font-bold border-t border-gray-600 pt-2 mt-2">
+                    <span>Variable Budget</span>
+                    <span id="variable-budget-display"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Fixed Cost Breakdown -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <details>
+                <summary class="text-xl font-bold text-[#b0e0e6] cursor-pointer">Fixed Cost Breakdown & Edit</summary>
+                <div id="fixed-costs-editor" class="mt-4 space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="rent-input" class="w-full md:w-1/3">Rent</label>
+                        <input id="rent-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="council-tax-input" class="w-full md:w-1/3">Council Tax / Ins</label>
+                        <input id="council-tax-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="utilities-input" class="w-full md:w-1/3">Gas/Elec/Water</label>
+                        <input id="utilities-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="internet-input" class="w-full md:w-1/3">Internet</label>
+                        <input id="internet-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="phone-input" class="w-full md:w-1/3">Phone</label>
+                        <input id="phone-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="subs-input" class="w-full md:w-1/3">Subscriptions</label>
+                        <input id="subs-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="loan-input" class="w-full md:w-1/3">TA Hough Loan (Sept & Oct)</label>
+                        <input id="loan-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="martial-arts-input" class="w-full md:w-1/3">Martial Arts</label>
+                        <input id="martial-arts-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <div class="flex flex-col md:flex-row md:items-center md:space-x-4">
+                        <label for="haircut-input" class="w-full md:w-1/3">Haircut</label>
+                        <input id="haircut-input" type="number" step="0.01" class="w-full md:w-2/3 p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    </div>
+                    <button onclick="saveFixedCosts()" class="w-full bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Update Fixed Costs
+                    </button>
+                </div>
+            </details>
+        </section>
+
+        <!-- Add Expense Section -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Add Expense</h2>
+            <div id="expense-message" class="info-message"></div>
+            <div class="mt-4 space-y-4">
+                <input id="description" type="text" placeholder="Expense Description (e.g., Tesco, Uber)" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                <select id="category" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <option value="" disabled selected>Select Category</option>
+                    <option value="Groceries & Food">Groceries & Food</option>
+                    <option value="Transport">Transport</option>
+                    <option value="Social & Leisure">Social & Leisure</option>
+                    <option value="Miscellaneous/Buffer">Miscellaneous/Buffer</option>
+                </select>
+                <input id="amount" type="number" step="0.01" placeholder="Amount (£)" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                <div class="flex justify-between items-center space-x-2">
+                    <button onclick="addExpense()" class="w-full bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Add Expense
+                    </button>
+                    <button onclick="undoLastExpense()" class="w-full bg-red-500 text-white font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Undo
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Savings Actions -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Savings & Income Actions</h2>
+            <div id="savings-message" class="info-message"></div>
+            <div class="mt-4 space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center md:space-x-4 mb-4">
+                    <div class="flex justify-between items-center w-full md:w-1/2">
+                        <span class="text-gray-300">Natwest Select Balance</span>
+                        <span id="natwest-balance" class="font-bold text-lg text-green-400"></span>
+                    </div>
+                    <div class="flex items-center space-x-2 w-full md:w-1/2">
+                        <input id="update-natwest-balance-input" type="number" step="0.01" placeholder="Update Balance" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                        <button onclick="updateNatwestBalance()" class="bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">Update</button>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center space-x-2">
+                    <button onclick="goToPreviousMonth()" class="w-full bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Go to Previous Month
+                    </button>
+                    <button onclick="topUpSavings()" class="w-full bg-[#2e8b57] text-white font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Finalize Month & Top Up Savings
+                    </button>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <input id="specific-savings-amount" type="number" step="0.01" placeholder="Add specific savings amount" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <input id="add-savings-description" type="text" placeholder="Description" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <button onclick="addSpecificSavings()" class="whitespace-nowrap bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Add to Savings
+                    </button>
+                </div>
+                 <div class="flex items-center space-x-2">
+                    <input id="remove-savings-amount" type="number" step="0.01" placeholder="Remove specific amount" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <input id="remove-savings-description" type="text" placeholder="Description" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <button onclick="removeSpecificSavings()" class="whitespace-nowrap bg-red-500 text-white font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Remove from Savings
+                    </button>
+                </div>
+                 <div class="flex items-center space-x-2">
+                    <input id="income-amount" type="number" step="0.01" placeholder="Add incoming payment amount" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <input id="income-description" type="text" placeholder="Description" class="w-full p-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <button onclick="addIncomingPayment()" class="whitespace-nowrap bg-green-500 text-white font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Add Incoming Payment
+                    </button>
+                </div>
+                 <div class="flex items-center space-x-2">
+                    <button onclick="openUndoSavingsModal()" class="w-full bg-red-500 text-white font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                        Undo Last Savings Action
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- AI Advice Section -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Personalized Advice</h2>
+            <div class="mt-4">
+                <p id="advice-output" class="text-gray-300 text-sm italic mb-4 hidden"></p>
+                <button id="advice-button" onclick="generateAdvice()" class="w-full bg-[#b0e0e6] text-[#13132d] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105">
+                    ✨ Get Personalized Advice ✨
+                </button>
+            </div>
+        </section>
+        
+        <!-- Spending Summary -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Monthly Spending Summary</h2>
+            <div id="chart-container" class="mt-4">
+                <canvas id="spending-chart"></canvas>
+            </div>
+            <div id="category-summary" class="mt-4 space-y-4">
+                <!-- Category items will be rendered here by JS -->
+            </div>
+        </section>
+
+        <!-- Expense List -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Transaction History</h2>
+            <div id="expense-list" class="mt-4 space-y-3">
+                <!-- Expense items will be rendered here by JS -->
+            </div>
+        </section>
+        
+        <!-- Data Export Section -->
+        <section class="bg-[#1a1a2e] p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-bold text-[#b0e0e6]">Export Data</h2>
+            <div class="mt-4">
+                <p class="text-sm text-gray-400 mb-4">Download your complete transaction history as a CSV file for your records.</p>
+                <button onclick="exportData()" class="w-full bg-[#2b2b41] text-[#b0e0e6] font-bold py-2 px-4 rounded-md transition-transform transform hover:scale-105 border border-[#4a4a6c]">
+                    Download All Transactions (.csv)
+                </button>
+            </div>
+        </section>
+
+        <!-- Edit Expense Modal -->
+        <div id="editModal" class="modal">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold text-[#b0e0e6] mb-4">Edit Expense</h3>
+                <input id="editDescription" type="text" placeholder="Description" class="w-full p-2 mb-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                <select id="editCategory" class="w-full p-2 mb-2 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                    <option value="Groceries & Food">Groceries & Food</option>
+                    <option value="Transport">Transport</option>
+                    <option value="Social & Leisure">Social & Leisure</option>
+                    <option value="Miscellaneous/Buffer">Miscellaneous/Buffer</option>
+                </select>
+                <input id="editAmount" type="number" step="0.01" placeholder="Amount (£)" class="w-full p-2 mb-4 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]">
+                <div class="flex justify-between space-x-2">
+                    <button onclick="saveEdit()" class="w-full bg-green-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Save Changes</button>
+                    <button onclick="closeModal('editModal')" class="w-full bg-red-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Cancel</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Undo Savings Confirmation Modal -->
+        <div id="undoSavingsModal" class="modal">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold text-[#b0e0e6] mb-4">Confirm Undo Savings</h3>
+                <p class="text-sm text-gray-400 mb-4">Are you sure you want to undo the last savings action? This will reverse the transaction and its effect on your balances.</p>
+                <div class="flex justify-between space-x-2">
+                    <button onclick="confirmUndoSavings()" class="w-full bg-green-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Yes, I'm Sure</button>
+                    <button onclick="closeModal('undoSavingsModal')" class="w-full bg-red-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Cancel</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Justification Modal -->
+        <div id="justificationModal" class="modal">
+            <div class="modal-content">
+                <h3 class="text-xl font-bold text-[#b0e0e6] mb-4">Justify Savings Removal</h3>
+                <p class="text-sm text-gray-400 mb-2">Please explain in 100 words or more why you need to remove these savings.</p>
+                <textarea id="justification-text" rows="6" class="w-full p-2 mb-4 rounded-md bg-[#2b2b41] text-[#e0e0e0] border border-[#4a4a6c]"></textarea>
+                <p id="word-count" class="text-xs text-gray-500 mb-2">Word count: 0</p>
+                <div class="flex justify-between space-x-2">
+                    <button onclick="confirmRemoval()" class="w-full bg-green-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Confirm Removal</button>
+                    <button onclick="closeModal('justificationModal')" class="w-full bg-red-500 text-white font-bold py-2 rounded-md transition-transform transform hover:scale-105">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js";
+        
+        // This is necessary to show Firestore-related logs in the browser console.
+        setLogLevel('debug');
+
+        // Firestore & Auth initialization
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${''}`;
+
+        let app, auth, db, userId;
+        let spendingChart;
+        let currentEditIndex = null;
+        let pendingRemoval = { amount: 0, description: '' };
+        let isDataLoaded = false;
+
+        const budget = {
+            monthly: {
+                income: 2100,
+                savingsTransfer: 900,
+                fixedCosts: {
+                    rent: 421.00,
+                    councilTax: 105.02,
+                    utilities: 63.06,
+                    internet: 17.00,
+                    phone: 18.08,
+                    subscriptions: 27.57,
+                    loan: 50.00,
+                    martialArts: 30.00,
+                    haircut: 17.00
+                }
+            },
+            variable: {
+                'Groceries & Food': 250.00,
+                'Transport': 50.00,
+                'Social & Leisure': 100.00,
+                'Miscellaneous/Buffer': 44.27
+            }
+        };
+
+        const MONTHS = ["September", "October", "November", "December", "January", "February", "March"];
+        const GOAL = 7000;
+        
+        let userState = {
+            currentSavings: 713.06,
+            natwestBalance: 1353.49,
+            currentMonthIndex: 0,
+            expenses: {}
+        };
+        
+        const getFixedCostTotal = (monthIndex) => {
+            let total = budget.monthly.fixedCosts.rent + budget.monthly.fixedCosts.councilTax + budget.monthly.fixedCosts.utilities +
+                        budget.monthly.fixedCosts.internet + budget.monthly.fixedCosts.phone + budget.monthly.fixedCosts.subscriptions +
+                        budget.monthly.fixedCosts.martialArts + budget.monthly.fixedCosts.haircut;
+            if (monthIndex <= 1) { // Sept and Oct
+                total += budget.monthly.fixedCosts.loan;
+            }
+            return total;
+        };
+
+        const getVariableBudget = (monthIndex) => {
+            const fixed = getFixedCostTotal(monthIndex);
+            return budget.monthly.income - budget.monthly.savingsTransfer - fixed;
+        };
+
+        const formatCurrency = (amount) => `£${Number(amount).toFixed(2)}`;
+
+        const showMessage = (elementId, message, isError = false) => {
+            const el = document.getElementById(elementId);
+            el.textContent = message;
+            el.className = isError ? 'error-message' : 'info-message';
+            el.style.display = 'block';
+            setTimeout(() => {
+                el.style.display = 'none';
+            }, 3000);
+        };
+
+        const saveState = async () => {
+            if (userId && isDataLoaded) {
+                await setDoc(doc(db, "artifacts", `__app_id`, "users", userId, "budget", "tracker"), userState, { merge: true });
+            }
+        };
+
+        const saveFixedCosts = async () => {
+            budget.monthly.fixedCosts.rent = parseFloat(document.getElementById('rent-input').value) || 0;
+            budget.monthly.fixedCosts.councilTax = parseFloat(document.getElementById('council-tax-input').value) || 0;
+            budget.monthly.fixedCosts.utilities = parseFloat(document.getElementById('utilities-input').value) || 0;
+            budget.monthly.fixedCosts.internet = parseFloat(document.getElementById('internet-input').value) || 0;
+            budget.monthly.fixedCosts.phone = parseFloat(document.getElementById('phone-input').value) || 0;
+            budget.monthly.fixedCosts.subscriptions = parseFloat(document.getElementById('subs-input').value) || 0;
+            budget.monthly.fixedCosts.loan = parseFloat(document.getElementById('loan-input').value) || 0;
+            budget.monthly.fixedCosts.martialArts = parseFloat(document.getElementById('martial-arts-input').value) || 0;
+            budget.monthly.fixedCosts.haircut = parseFloat(document.getElementById('haircut-input').value) || 0;
+            renderUI();
+            showMessage('expense-message', 'Fixed costs updated successfully!');
+            await saveState();
+        };
+
+        const renderFixedCosts = () => {
+            document.getElementById('rent-input').value = budget.monthly.fixedCosts.rent;
+            document.getElementById('council-tax-input').value = budget.monthly.fixedCosts.councilTax;
+            document.getElementById('utilities-input').value = budget.monthly.fixedCosts.utilities;
+            document.getElementById('internet-input').value = budget.monthly.fixedCosts.internet;
+            document.getElementById('phone-input').value = budget.monthly.fixedCosts.phone;
+            document.getElementById('subs-input').value = budget.monthly.fixedCosts.subscriptions;
+            document.getElementById('loan-input').value = budget.monthly.fixedCosts.loan;
+            document.getElementById('martial-arts-input').value = budget.monthly.fixedCosts.martialArts;
+            document.getElementById('haircut-input').value = budget.monthly.fixedCosts.haircut;
+        };
+
+        const renderChart = (expenses) => {
+            const categoryTotals = {};
+            for (const category in budget.variable) {
+                categoryTotals[category] = expenses.filter(e => e.category === category).reduce((sum, e) => sum + e.amount, 0);
+            }
+            
+            const labels = Object.keys(categoryTotals);
+            const data = Object.values(categoryTotals);
+            
+            if (spendingChart) {
+                spendingChart.destroy();
+            }
+
+            const ctx = document.getElementById('spending-chart').getContext('2d');
+            spendingChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: [
+                            '#88d8b0',
+                            '#ff6f69',
+                            '#ffcc5c',
+                            '#6b5b95',
+                        ],
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: {
+                                color: '#e0e0e0'
+                            }
+                        }
+                    }
+                }
+            });
+        };
+
+        const renderUI = () => {
+            if (!isDataLoaded) return;
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const fixedCostsTotal = getFixedCostTotal(userState.currentMonthIndex);
+            const variableBudget = getVariableBudget(userState.currentMonthIndex);
+
+            // Render overall progress
+            const totalProgress = userState.currentSavings / GOAL;
+            const overallProgressBar = document.getElementById('overall-progress-bar');
+            if (overallProgressBar) {
+                overallProgressBar.style.width = `${Math.min(100, totalProgress * 100)}%`;
+            }
+            document.getElementById('current-savings').textContent = formatCurrency(userState.currentSavings);
+            if (userState.natwestBalance !== null && userState.natwestBalance !== undefined && !isNaN(userState.natwestBalance)) {
+                document.getElementById('natwest-balance').textContent = formatCurrency(userState.natwestBalance);
+            } else {
+                document.getElementById('natwest-balance').textContent = '£0.00';
+            }
+
+            // Render monthly details
+            document.getElementById('month-display').textContent = currentMonthName;
+            document.getElementById('fixed-costs').textContent = `-${formatCurrency(fixedCostsTotal)}`;
+            document.getElementById('variable-budget-display').textContent = formatCurrency(variableBudget);
+            
+            // Render category summary
+            const categorySummaryEl = document.getElementById('category-summary');
+            categorySummaryEl.innerHTML = '';
+            for (const category in budget.variable) {
+                const totalSpent = (userState.expenses[currentMonthName] || []).filter(e => e.category === category).reduce((sum, e) => sum + e.amount, 0);
+                const categoryBudget = budget.variable[category];
+                const remaining = categoryBudget - totalSpent;
+                const percentage = (totalSpent / categoryBudget) * 100;
+                const progressColor = percentage > 100 ? 'bg-red-500' : 'bg-green-500';
+
+                const html = `
+                    <div class="category-item">
+                        <div class="w-1/4 flex items-center space-x-2">
+                            <span class="text-gray-300">${category}</span>
+                        </div>
+                        <div class="w-3/4 flex flex-col pl-4">
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm font-semibold">${formatCurrency(totalSpent)}</span>
+                                <span class="text-xs text-gray-400">of ${formatCurrency(categoryBudget)}</span>
+                            </div>
+                            <div class="progress-bar-container mt-1">
+                                <div class="progress-bar ${progressColor}" style="width: ${Math.min(100, percentage)}%;"></div>
+                            </div>
+                            <p class="text-xs mt-1 ${remaining < 0 ? 'text-red-400' : 'text-green-400'}">Remaining: ${formatCurrency(remaining)}</p>
+                        </div>
+                    </div>
+                `;
+                categorySummaryEl.insertAdjacentHTML('beforeend', html);
+            }
+            
+            renderChart(userState.expenses[currentMonthName] || []);
+
+            // Render expenses list
+            const expenseListEl = document.getElementById('expense-list');
+            expenseListEl.innerHTML = '';
+            (userState.expenses[currentMonthName] || []).forEach((item, index) => {
+                let html;
+                if (item.type === 'savings-in' || item.type === 'income') {
+                    const color = item.type === 'savings-in' ? 'green' : 'lime';
+                    const sign = item.type === 'savings-in' ? '+' : '+';
+                    html = `
+                        <div class="flex justify-between items-center bg-[#1a1a2e] p-3 rounded-md border-l-4 border-${color}-500">
+                            <div>
+                                <p class="font-bold text-${color}-400">${item.description}</p>
+                                <p class="text-xs text-gray-400">${new Date(item.date).toLocaleDateString()} | ${item.type === 'savings-in' ? 'Savings' : 'Income'}</p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <p class="text-${color}-400 font-bold">${sign}£${item.amount.toFixed(2)}</p>
+                                <button onclick="deleteExpense(${index})" class="text-red-400 hover:text-red-600 transition-colors duration-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                      <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm6 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else if (item.type === 'savings-out') {
+                    html = `
+                        <div class="flex justify-between items-center bg-[#1a1a2e] p-3 rounded-md border-l-4 border-red-500">
+                            <div>
+                                <p class="font-bold text-red-400">${item.description}</p>
+                                <p class="text-sm text-gray-400 mt-1">${item.justification}</p>
+                                <p class="text-xs text-gray-400 mt-1">${new Date(item.date).toLocaleDateString()} | Savings</p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <p class="text-red-400 font-bold">-£${item.amount.toFixed(2)}</p>
+                                <button onclick="deleteExpense(${index})" class="text-red-400 hover:text-red-600 transition-colors duration-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                      <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm6 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    html = `
+                        <div class="flex justify-between items-center bg-[#1a1a2e] p-3 rounded-md">
+                            <div>
+                                <p class="font-bold">${item.description}</p>
+                                <p class="text-xs text-gray-400">${new Date(item.date).toLocaleDateString()} | ${item.category}</p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <p class="text-red-400 font-bold">-£${item.amount.toFixed(2)}</p>
+                                <button onclick="openEditModal(${index})" class="text-gray-400 hover:text-[#b0e0e6] transition-colors duration-200 mr-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14.25v-2.25" />
+                                    </svg>
+                                </button>
+                                <button onclick="deleteExpense(${index})" class="text-red-400 hover:text-red-600 transition-colors duration-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                      <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm6 0a1 1 0 112 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+                expenseListEl.insertAdjacentHTML('beforeend', html);
+            });
+        };
+
+        const addExpense = async () => {
+            const description = document.getElementById('description').value;
+            const category = document.getElementById('category').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+
+            if (description && category && !isNaN(amount) && amount > 0) {
+                const currentMonthName = MONTHS[userState.currentMonthIndex];
+                if (!userState.expenses[currentMonthName]) {
+                    userState.expenses[currentMonthName] = [];
+                }
+                userState.expenses[currentMonthName].push({
+                    description: description,
+                    category: category,
+                    amount: amount,
+                    date: new Date().toISOString()
+                });
+                
+                userState.natwestBalance -= amount;
+                await saveState();
+                renderUI();
+                document.getElementById('description').value = '';
+                document.getElementById('amount').value = '';
+                showMessage('expense-message', 'Expense added successfully!');
+            } else {
+                 showMessage('expense-message', 'Please fill in all fields with valid data.', true);
+            }
+        };
+        
+        const undoLastExpense = async () => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const expensesForMonth = userState.expenses[currentMonthName] || [];
+
+            if (expensesForMonth.length > 0) {
+                const lastItem = expensesForMonth[expensesForMonth.length - 1];
+                if (lastItem.type) {
+                     showMessage('expense-message', 'The last action was a savings transfer. Please use the "Undo Last Savings Action" button.', true);
+                    return;
+                }
+                expensesForMonth.pop();
+                userState.natwestBalance += lastItem.amount;
+                await saveState();
+                renderUI();
+                showMessage('expense-message', 'Last expense undone.');
+            } else {
+                showMessage('expense-message', 'No expenses to undo.', true);
+            }
+        };
+
+        const openUndoSavingsModal = () => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const expensesForMonth = userState.expenses[currentMonthName] || [];
+            
+            if (expensesForMonth.length > 0) {
+                const lastItem = expensesForMonth[expensesForMonth.length - 1];
+                if (lastItem.type === 'savings-in' || lastItem.type === 'savings-out' || lastItem.type === 'income') {
+                    if (lastItem.type === 'savings-in' || lastItem.type === 'income') {
+                        // If the last action was an addition, we treat undoing it as a removal and require justification
+                        pendingRemoval = { amount: lastItem.amount, description: `Undoing "${lastItem.description}"` };
+                        document.getElementById('justificationModal').style.display = 'block';
+                        document.getElementById('justification-text').value = '';
+                        document.getElementById('word-count').textContent = 'Word count: 0';
+                    } else {
+                        // If it was a removal, a simple undo is sufficient
+                        document.getElementById('undoSavingsModal').style.display = 'block';
+                    }
+                } else {
+                    showMessage('savings-message', 'The last action was not a savings or income transfer. Please use the "Undo" button in the Add Expense section.', true);
+                }
+            } else {
+                showMessage('savings-message', 'No savings or income actions to undo.', true);
+            }
+        };
+
+        const confirmUndoSavings = async () => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const expensesForMonth = userState.expenses[currentMonthName] || [];
+
+            const lastItem = expensesForMonth.pop();
+            
+            if(lastItem.type === 'savings-in'){
+                userState.currentSavings -= lastItem.amount;
+                userState.natwestBalance += lastItem.amount;
+            } else if (lastItem.type === 'savings-out'){
+                userState.currentSavings += lastItem.amount;
+                userState.natwestBalance -= lastItem.amount;
+            } else if (lastItem.type === 'income') {
+                userState.natwestBalance -= lastItem.amount;
+            }
+
+            await saveState();
+            renderUI();
+            closeModal('undoSavingsModal');
+            showMessage('savings-message', 'Last savings/income action undone.');
+        };
+
+        const deleteExpense = async (index) => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            if (userState.expenses[currentMonthName]) {
+                const item = userState.expenses[currentMonthName][index];
+                 if(item.type === 'savings-in'){
+                    userState.currentSavings -= item.amount;
+                    userState.natwestBalance += item.amount;
+                } else if (item.type === 'savings-out'){
+                    userState.currentSavings += item.amount;
+                    userState.natwestBalance -= item.amount;
+                } else if (item.type === 'income') {
+                    userState.natwestBalance -= item.amount;
+                } else {
+                    userState.natwestBalance += item.amount;
+                }
+                userState.expenses[currentMonthName].splice(index, 1);
+                await saveState();
+                renderUI();
+            }
+        };
+
+        const openEditModal = (index) => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const expense = userState.expenses[currentMonthName][index];
+            if (expense) {
+                currentEditIndex = index;
+                document.getElementById('editDescription').value = expense.description;
+                document.getElementById('editCategory').value = expense.category;
+                document.getElementById('editAmount').value = expense.amount;
+                document.getElementById('editModal').style.display = 'block';
+            }
+        };
+
+        const closeModal = (modalId) => {
+            document.getElementById(modalId).style.display = 'none';
+            currentEditIndex = null;
+        };
+
+        const saveEdit = async () => {
+            const newDescription = document.getElementById('editDescription').value;
+            const newCategory = document.getElementById('editCategory').value;
+            const newAmount = parseFloat(document.getElementById('editAmount').value);
+
+            if (newDescription && newCategory && !isNaN(newAmount) && newAmount > 0) {
+                const currentMonthName = MONTHS[userState.currentMonthIndex];
+                const oldAmount = userState.expenses[currentMonthName][currentEditIndex].amount;
+                userState.expenses[currentMonthName][currentEditIndex] = {
+                    description: newDescription,
+                    category: newCategory,
+                    amount: newAmount,
+                    date: userState.expenses[currentMonthName][currentEditIndex].date
+                };
+                userState.natwestBalance = userState.natwestBalance + oldAmount - newAmount;
+                await saveState();
+                renderUI();
+                closeModal('editModal');
+                showMessage('expense-message', 'Expense updated successfully!');
+            } else {
+                showMessage('expense-message', 'Please fill in all fields with valid data.', true);
+            }
+        };
+
+        const topUpSavings = async () => {
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const totalSpent = (userState.expenses[currentMonthName] || []).filter(e => !e.type).reduce((sum, e) => sum + e.amount, 0);
+            const totalVariableBudget = getVariableBudget(userState.currentMonthIndex);
+            const remaining = totalVariableBudget - totalSpent;
+            
+            if (remaining > 0) {
+                userState.currentSavings += remaining;
+                userState.natwestBalance -= remaining;
+
+                if (!userState.expenses[currentMonthName]) {
+                    userState.expenses[currentMonthName] = [];
+                }
+                userState.expenses[currentMonthName].push({
+                    description: `Month-end savings transfer`,
+                    amount: remaining,
+                    type: 'savings-in',
+                    date: new Date().toISOString()
+                });
+                userState.currentMonthIndex = (userState.currentMonthIndex + 1);
+                await saveState();
+                renderUI();
+                showMessage('savings-message', `£${remaining.toFixed(2)} transferred to savings! Month advanced to ${MONTHS[userState.currentMonthIndex]}.`);
+            } else {
+                showMessage('savings-message', "There is no remaining budget to transfer. You've either spent it all or overspent.", true);
+            }
+        };
+
+        const goToPreviousMonth = async () => {
+            if (userState.currentMonthIndex > 0) {
+                userState.currentMonthIndex--;
+                await saveState();
+                renderUI();
+                showMessage('savings-message', `Month changed to ${MONTHS[userState.currentMonthIndex]}.`);
+            } else {
+                showMessage('savings-message', 'You are already in the first month of your budget.', true);
+            }
+        };
+        
+        const updateNatwestBalance = async () => {
+            const amount = parseFloat(document.getElementById('update-natwest-balance-input').value);
+            if (!isNaN(amount)) {
+                userState.natwestBalance = amount;
+                await saveState();
+                renderUI();
+                showMessage('savings-message', 'Natwest Select balance updated.');
+                document.getElementById('update-natwest-balance-input').value = '';
+            } else {
+                showMessage('savings-message', 'Please enter a valid amount.', true);
+            }
+        };
+
+        const addSpecificSavings = async () => {
+            const amount = parseFloat(document.getElementById('specific-savings-amount').value);
+            const description = document.getElementById('add-savings-description').value || 'Manual savings deposit';
+
+            if (!isNaN(amount) && amount > 0) {
+                userState.currentSavings += amount;
+                userState.natwestBalance -= amount;
+
+                const currentMonthName = MONTHS[userState.currentMonthIndex];
+                if (!userState.expenses[currentMonthName]) {
+                    userState.expenses[currentMonthName] = [];
+                }
+                userState.expenses[currentMonthName].push({
+                    description: description,
+                    amount: amount,
+                    type: 'savings-in',
+                    date: new Date().toISOString()
+                });
+                await saveState();
+                document.getElementById('specific-savings-amount').value = '';
+                document.getElementById('add-savings-description').value = '';
+                renderUI();
+                showMessage('savings-message', `£${amount.toFixed(2)} added to savings!`);
+            } else {
+                showMessage('savings-message', 'Please enter a valid amount.', true);
+            }
+        };
+        
+        const removeSpecificSavings = async () => {
+            const amount = parseFloat(document.getElementById('remove-savings-amount').value);
+            const description = document.getElementById('remove-savings-description').value || 'Manual savings withdrawal';
+
+            if (!isNaN(amount) && amount > 0) {
+                if (userState.currentSavings >= amount) {
+                    pendingRemoval = {amount, description};
+                    document.getElementById('justificationModal').style.display = 'block';
+                    document.getElementById('justification-text').value = '';
+                    document.getElementById('word-count').textContent = 'Word count: 0';
+                } else {
+                    showMessage('savings-message', 'You do not have enough savings to remove that amount.', true);
+                }
+            } else {
+                showMessage('savings-message', 'Please enter a valid amount.', true);
+            }
+        };
+
+        const confirmRemoval = async () => {
+            const justificationText = document.getElementById('justification-text').value;
+            const wordCount = justificationText.split(/\s+/).filter(word => word.length > 0).length;
+
+            if (wordCount >= 100) {
+                userState.currentSavings -= pendingRemoval.amount;
+                userState.natwestBalance += pendingRemoval.amount;
+                const currentMonthName = MONTHS[userState.currentMonthIndex];
+                if (!userState.expenses[currentMonthName]) {
+                    userState.expenses[currentMonthName] = [];
+                }
+                userState.expenses[currentMonthName].push({
+                    description: pendingRemoval.description,
+                    amount: pendingRemoval.amount,
+                    type: 'savings-out',
+                    justification: justificationText,
+                    date: new Date().toISOString()
+                });
+                await saveState();
+                document.getElementById('remove-savings-amount').value = '';
+                document.getElementById('remove-savings-description').value = '';
+                renderUI();
+                closeModal('justificationModal');
+                showMessage('savings-message', `£${pendingRemoval.amount.toFixed(2)} removed from savings.`);
+            } else {
+                showMessage('word-count', `Please provide at least 100 words. Current count: ${wordCount}`, true);
+            }
+        };
+
+        const addIncomingPayment = async () => {
+            const amount = parseFloat(document.getElementById('income-amount').value);
+            const description = document.getElementById('income-description').value;
+
+            if (description && !isNaN(amount) && amount > 0) {
+                userState.natwestBalance += amount;
+                
+                const currentMonthName = MONTHS[userState.currentMonthIndex];
+                if (!userState.expenses[currentMonthName]) {
+                    userState.expenses[currentMonthName] = [];
+                }
+                userState.expenses[currentMonthName].push({
+                    description: description,
+                    amount: amount,
+                    type: 'income',
+                    date: new Date().toISOString()
+                });
+                await saveState();
+                document.getElementById('income-amount').value = '';
+                document.getElementById('income-description').value = '';
+                renderUI();
+                showMessage('savings-message', `£${amount.toFixed(2)} added as income!`);
+            } else {
+                showMessage('savings-message', 'Please enter a valid amount and description.', true);
+            }
+        };
+
+        const generateAdvice = async () => {
+            const adviceButton = document.getElementById('advice-button');
+            const adviceOutput = document.getElementById('advice-output');
+            
+            adviceButton.textContent = 'Generating Advice...';
+            adviceButton.disabled = true;
+            adviceOutput.textContent = '';
+            adviceOutput.classList.remove('hidden');
+
+            const currentMonthName = MONTHS[userState.currentMonthIndex];
+            const expensesForMonth = (userState.expenses[currentMonthName] || []).filter(e => !e.type);
+            if (expensesForMonth.length === 0) {
+                adviceOutput.textContent = "Please add some expenses for the current month to get personalized advice.";
+                adviceButton.textContent = '✨ Get Personalized Advice ✨';
+                adviceButton.disabled = false;
+                return;
+            }
+
+            const categoryTotals = {};
+            for (const category in budget.variable) {
+                categoryTotals[category] = expensesForMonth.filter(e => e.category === category).reduce((sum, e) => sum + e.amount, 0);
+            }
+            
+            const prompt = `Act as a helpful and candid financial expert and budget advisor. The user is trying to save money to hike the Pacific Crest Trail. Their monthly budget for variable spending is £${(getVariableBudget(userState.currentMonthIndex)).toFixed(2)}.
+            Their spending so far this month is as follows: ${JSON.stringify(categoryTotals)}. The user is particularly impulsive with spending on food and random purchases.
+            Please provide one concise, actionable, and encouraging tip for them to save money this month. Focus on their highest spending category or the area where they seem to be overspending the most relative to their budget. Make it feel like a personal tip, not a generic one. End with an encouraging message about their PCT goal.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: {
+                    parts: [{ text: "You are a world-class financial advisor helping a user save money. Be direct, actionable, and positive. Avoid overly complex language." }]
+                }
+            };
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const adviceText = result.candidates[0].content.parts[0].text;
+                adviceOutput.textContent = adviceText;
+
+            } catch (error) {
+                console.error('Error fetching advice:', error);
+                adviceOutput.textContent = "Sorry, I couldn't generate advice right now. Please try again later.";
+            } finally {
+                adviceButton.textContent = '✨ Get Personalized Advice ✨';
+                adviceButton.disabled = false;
+            }
+        };
+
+        const exportData = () => {
+            let csvContent = "data:text/csv;charset=utf-8,Month,Type,Date,Description,Category,Amount,Justification\n";
+            
+            for (const month in userState.expenses) {
+                userState.expenses[month].forEach(item => {
+                    const type = item.type === 'savings-in' ? 'Savings In' : item.type === 'savings-out' ? 'Savings Out' : item.type === 'income' ? 'Income' : 'Expense';
+                    const description = item.description.replace(/,/g, '');
+                    const category = item.category || 'N/A';
+                    const amount = item.amount.toFixed(2);
+                    const justification = item.justification ? `"${item.justification.replace(/"/g, '""')}"` : 'N/A';
+
+                    const row = [
+                        month,
+                        type,
+                        new Date(item.date).toLocaleDateString(),
+                        description,
+                        category,
+                        amount,
+                        justification
+                    ].join(',');
+                    csvContent += row + "\n";
+                });
+            }
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "budget_tracker.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        // Initialize Firebase and load user data
+        const init = async () => {
+            if (firebaseConfig.apiKey) {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                let authPromise;
+                if (typeof __initial_auth_token !== 'undefined') {
+                    authPromise = signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    authPromise = signInAnonymously(auth);
+                }
+
+                try {
+                    const userCredential = await authPromise;
+                    userId = userCredential.user.uid;
+                    document.getElementById('user-id-display').textContent = `User ID: ${userId}`;
+                    const docRef = doc(db, "artifacts", `__app_id`, "users", userId, "budget", "tracker");
+
+                    onSnapshot(docRef, (docSnap) => {
+                        if (docSnap.exists()) {
+                            userState = docSnap.data();
+                        } else {
+                            // Initialize new user data
+                            userState = {
+                                currentSavings: 713.06,
+                                natwestBalance: 1353.49,
+                                currentMonthIndex: 0,
+                                expenses: {}
+                            };
+                            MONTHS.forEach(month => {
+                                userState.expenses[month] = [];
+                            });
+                            setDoc(docRef, userState);
+                        }
+                        isDataLoaded = true;
+                        document.getElementById('loading-screen').classList.add('hidden');
+                        document.getElementById('app-container').classList.remove('hidden');
+                        renderFixedCosts();
+                        renderUI();
+                    });
+                } catch (error) {
+                    console.error("Firebase auth or data fetching failed:", error);
+                    showMessage('expense-message', 'Failed to load data. Please refresh.', true);
+                }
+            } else {
+                console.error("Firebase config is missing. Data will not be saved.");
+                isDataLoaded = true;
+                document.getElementById('loading-screen').classList.add('hidden');
+                document.getElementById('app-container').classList.remove('hidden');
+                renderFixedCosts();
+                renderUI();
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const justificationTextarea = document.getElementById('justification-text');
+            const wordCountDisplay = document.getElementById('word-count');
+            justificationTextarea.addEventListener('input', () => {
+                const words = justificationTextarea.value.split(/\s+/).filter(word => word.length > 0);
+                wordCountDisplay.textContent = `Word count: ${words.length}`;
+            });
+        });
+
+        // Expose functions to the global scope for onclick attributes
+        window.addExpense = addExpense;
+        window.undoLastExpense = undoLastExpense;
+        window.openUndoSavingsModal = openUndoSavingsModal;
+        window.confirmUndoSavings = confirmUndoSavings;
+        window.deleteExpense = deleteExpense;
+        window.topUpSavings = topUpSavings;
+        window.goToPreviousMonth = goToPreviousMonth;
+        window.updateNatwestBalance = updateNatwestBalance;
+        window.addSpecificSavings = addSpecificSavings;
+        window.removeSpecificSavings = removeSpecificSavings;
+        window.confirmRemoval = confirmRemoval;
+        window.addIncomingPayment = addIncomingPayment;
+        window.generateAdvice = generateAdvice;
+        window.openEditModal = openEditModal;
+        window.closeModal = closeModal;
+        window.saveEdit = saveEdit;
+        window.exportData = exportData;
+        window.saveFixedCosts = saveFixedCosts;
+
+        init();
+    </script>
+</body>
+</html>
