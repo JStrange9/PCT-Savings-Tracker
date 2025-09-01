@@ -1029,6 +1029,15 @@
 
         // Initialize Firebase and load user data
         const init = async () => {
+            if (window.location.protocol === 'file:') {
+                document.getElementById('loading-screen').classList.add('hidden');
+                document.getElementById('app-container').classList.remove('hidden');
+                document.getElementById('user-id-display').textContent = 'Please run this app from a web server to enable cloud saving.';
+                renderFixedCosts();
+                renderUI();
+                return;
+            }
+
             if (firebaseConfig.apiKey) {
                 app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
